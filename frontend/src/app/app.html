@@ -1,0 +1,397 @@
+@if (!svc.token()) {
+  <tz-login />
+} @else {
+  <header>
+    <button class="icon menu" type="button" aria-label="Toggle watchlist" (click)="sidebarOpen.set(!sidebarOpen())">☰</button>
+    <h1>Trading<span>Zolo</span></h1>
+
+    <div class="hstatus" [title]="'NSE regular session Mon–Fri 9:15–15:30 IST'">
+      <span class="live" [class]="'live ' + live().cls"><i></i><b>{{ live().text }}</b>@if (live().sub) { <em>· {{ live().sub }}</em> }</span>
+    </div>
+
+    <div class="hactions">
+      <div class="seg viewsw" role="group" aria-label="View">
+        <button type="button" [class.active]="view() === 'simple'" (click)="view.set('simple')" title="Simple view">Simple</button>
+        <button type="button" [class.active]="view() === 'detailed'" (click)="view.set('detailed')" title="Detailed view">Detailed</button>
+      </div>
+      <button class="icon" type="button" (click)="theme.set(theme() === 'dark' ? 'light' : 'dark')"
+        [attr.aria-label]="'Switch to ' + (theme() === 'dark' ? 'light' : 'dark') + ' theme'" title="Theme (T)">
+        {{ theme() === 'dark' ? '☀' : '☾' }}
+      </button>
+      @if (view() === 'detailed') {
+        <button class="icon" type="button" (click)="helpOpen.set(true)" aria-label="Keyboard shortcuts" title="Shortcuts (?)">?</button>
+      }
+      <span class="user">{{ svc.username() }}</span>
+      <button class="link" type="button" (click)="svc.logout()">Sign out</button>
+    </div>
+  </header>
+
+  <div class="toasts" aria-live="polite">
+    @for (t of svc.toasts(); track t.id) {
+      <div class="toast" [class]="t.kind" (click)="svc.dismissToast(t.id)">
+        {{ t.kind === 'alert' ? '🔔' : t.kind === 'error' ? '⚠' : 'ℹ' }} {{ t.text }}
+      </div>
+    }
+  </div>
+
+  @if (helpOpen()) {
+    <div class="modal" (click)="helpOpen.set(false)">
+      <div class="card" (click)="$event.stopPropagation()" role="dialog" aria-label="Keyboard shortcuts">
+        <h3>Keyboard shortcuts</h3>
+        <dl>
+          <dt>1 – 6</dt><dd>Range 1D · 5D · 1M · 6M · 1Y · 5Y</dd>
+          <dt>J / K or ↓ / ↑</dt><dd>Next / previous stock</dd>
+          <dt>/</dt><dd>Search & add a stock</dd>
+          <dt>C</dt><dd>Candles ⇄ line</dd>
+          <dt>T</dt><dd>Light / dark theme</dd>
+          <dt>?</dt><dd>This help</dd>
+          <dt>Esc</dt><dd>Close</dd>
+        </dl>
+        <button type="button" (click)="helpOpen.set(false)">Close</button>
+      </div>
+    </div>
+  }
+
+  @if (view() === 'simple') {
+  <main class="simple">
+    <aside [class.open]="sidebarOpen()">
+      <div class="list-cols" aria-hidden="true">
+        <span>Name</span><span>Current price (₹)</span><span title="Gain or loss compared with the previous session's close">Gain/Loss</span>
+      </div>
+      @if (!svc.loaded()) {
+        @for (n of [1, 2, 3, 4, 5, 6]; track n) { <div class="skeleton"></div> }
+      }
+      @for (g of groups(); track g.name) {
+        <h3>{{ g.name }} <small class="hint">{{ g.name === 'Indices' ? 'overall market scores' : 'single companies' }}</small></h3>
+        @for (t of g.items; track t.info.symbol) {
+          <button type="button" class="row" [class.active]="t.info.symbol === selected()" (click)="select(t.info.symbol)">
+            <span class="nm">{{ t.info.name }}</span>
+            @if (t.quote; as q) {
+              <span class="px">{{ q.price | number: '1.2-2' }}</span>
+              <span class="chg" [class.up]="q.change >= 0" [class.down]="q.change < 0">
+                {{ q.change >= 0 ? '+' : '' }}{{ q.changePct | number: '1.2-2' }}%
+              </span>
+            } @else {
+              <span class="px muted">—</span>
+            }
+          </button>
+        }
+      }
+    </aside>
+    @if (sidebarOpen()) { <div class="scrim" (click)="sidebarOpen.set(false)"></div> }
+
+    <section class="main">
+      <div class="head">
+        <div>
+          <h2>{{ currentName() }}</h2>
+          @if (current(); as q) {
+            <div class="cap" title="LTP: the price at which the most recent trade happened. When the market is closed, this is the closing price.">Current price (₹) · price of the last trade</div>
+            <div class="big" [class.up]="q.change >= 0" [class.down]="q.change < 0">
+              {{ q.price | number: '1.2-2' }}
+              <small>{{ q.change >= 0 ? '+' : '' }}{{ q.change | number: '1.2-2' }} ({{ q.changePct | number: '1.2-2' }}%)</small>
+            </div>
+            <div class="cap">
+              <span [class.up]="q.change >= 0" [class.down]="q.change < 0">{{ q.change >= 0 ? '▲ Up' : '▼ Down' }}</span>
+              {{ (q.change >= 0 ? q.change : -q.change) | number: '1.2-2' }} vs previous session's close ({{ q.prevClose | number: '1.2-2' }})
+            </div>
+            <dl class="facts">
+              <div title="Price of the first trade when the market opened today"><dt>Open</dt><dd>{{ q.open | number: '1.2-2' }}</dd><span>first price today</span></div>
+              <div title="Highest price reached today"><dt>High</dt><dd>{{ q.high | number: '1.2-2' }}</dd><span>highest today</span></div>
+              <div title="Lowest price reached today"><dt>Low</dt><dd>{{ q.low | number: '1.2-2' }}</dd><span>lowest today</span></div>
+              <div title="Price at which the previous trading session ended. The gain/loss is measured from this."><dt>Previous close</dt><dd>{{ q.prevClose | number: '1.2-2' }}</dd><span>last session's final price</span></div>
+              <div title="Number of shares bought and sold today. Indexes have none."><dt>Volume</dt><dd>{{ q.volume ? (q.volume | number: '1.0-0') : 'n/a' }}</dd><span>shares traded today</span></div>
+              <div title="Time of the most recent trade"><dt>Last trade</dt><dd>{{ asOf(q.time) }}</dd><span>latest update</span></div>
+            </dl>
+
+            <button type="button" class="link sumtoggle" [attr.aria-expanded]="showSummary()" (click)="showSummary.set(!showSummary())">
+              {{ showSummary() ? '▾' : '▸' }} Summary for {{ rangeInfo[range()].tip.toLowerCase() }}
+            </button>
+            @if (showSummary()) {
+              <div class="sumpanel">
+                @if (summaryState() === 'loading' && !summary()) {
+                  <div class="cap">Loading…</div>
+                } @else if (summaryState() === 'error') {
+                  <div class="cap">Could not load the summary. Try again.</div>
+                } @else if (summary(); as s) {
+                  <div class="cap">
+                    {{ s.firstTime * 1000 | date: 'd MMM y':'+0530' }} → {{ s.lastTime * 1000 | date: 'd MMM y':'+0530' }}
+                    · the chart's whole period, not just the latest session
+                  </div>
+                  <dl class="facts">
+                    <div title="Price of the first trade in this period"><dt>Open</dt><dd>{{ s.open | number: '1.2-2' }}</dd><span>start of period</span></div>
+                    <div title="Price of the last trade in this period"><dt>Close</dt><dd>{{ s.close | number: '1.2-2' }}</dd><span>end of period</span></div>
+                    <div title="Gain or loss from the period's open to its close"><dt>Change</dt>
+                      <dd [class.up]="s.changePct >= 0" [class.down]="s.changePct < 0">{{ s.changePct >= 0 ? '+' : '' }}{{ s.changePct | number: '1.2-2' }}%</dd><span>open → close</span></div>
+                    <div title="Highest price reached in this period"><dt>Highest</dt><dd>{{ s.high | number: '1.2-2' }}</dd><span>period high</span></div>
+                    <div title="Lowest price reached in this period"><dt>Lowest</dt><dd>{{ s.low | number: '1.2-2' }}</dd><span>period low</span></div>
+                    <div [title]="'Average of each ' + s.unit + '\'s highest price'"><dt>Avg high</dt><dd>{{ s.avgHigh | number: '1.2-2' }}</dd><span>per {{ s.unit }}</span></div>
+                    <div [title]="'Average of each ' + s.unit + '\'s lowest price'"><dt>Avg low</dt><dd>{{ s.avgLow | number: '1.2-2' }}</dd><span>per {{ s.unit }}</span></div>
+                    <div title="Total shares bought and sold across the whole period. Indexes have none."><dt>Total volume</dt><dd>{{ s.volume ? (s.volume | number: '1.0-0') : 'n/a' }}</dd><span>shares, whole period</span></div>
+                  </dl>
+                } @else {
+                  <div class="cap">No data for this period.</div>
+                }
+              </div>
+            }
+          }
+        </div>
+        <div class="rangebox">
+          <div class="seg" role="group" aria-label="Range">
+            @for (r of ranges; track r) {
+              <button type="button" [class.active]="r === range()" [title]="rangeInfo[r].tip" (click)="range.set(r)">{{ r }}</button>
+            }
+          </div>
+          <div class="cap right">Showing: <b>{{ rangeInfo[range()].tip }}</b><br />1 candle = {{ rangeInfo[range()].candle }}</div>
+        </div>
+      </div>
+
+      <div class="chart"><tz-chart [symbol]="selected()" [range]="range()" type="candle" [ind]="simpleInd" [theme]="theme()" [longLabels]="true" /></div>
+      <p class="chart-help">
+        <b>How to read this chart:</b> each bar is a <b>candle</b> covering {{ rangeInfo[range()].candle }}.
+        <span class="up">Green</span> = price ended higher than it started, <span class="down">red</span> = ended lower.
+        The thin line shows the highest and lowest price in that period. Bars at the bottom show shares traded.
+        Move your mouse over the chart to see that one candle's own Open, High, Low, Close; the numbers above are for the whole day.
+      </p>
+
+      <div class="panel simple-alerts">
+        <h3>Price alerts — {{ currentName() }}</h3>
+        <form class="inline" (ngSubmit)="addAlert()">
+          <select name="sdir" [(ngModel)]="alertDir" aria-label="Direction">
+            <option value="above">Crosses above</option>
+            <option value="below">Crosses below</option>
+          </select>
+          <input name="sprice" type="number" step="any" min="0" placeholder="Price" [(ngModel)]="alertPrice" aria-label="Alert price" />
+          <button type="submit" class="primary" [disabled]="alertBusy()">Add</button>
+        </form>
+        <ul class="list">
+          @for (a of svc.alerts(); track a.id) {
+            <li [class.fired]="a.triggered_at">
+              <span>{{ alertName(a.symbol) }} {{ a.direction }} {{ a.price | number: '1.2-2' }}</span>
+              @if (a.triggered_at) { <em>triggered</em> }
+              <button type="button" class="x" aria-label="Delete alert" (click)="svc.removeAlert(a.id)">✕</button>
+            </li>
+          }
+        </ul>
+      </div>
+    </section>
+  </main>
+  } @else {
+  <main>
+    <aside [class.open]="sidebarOpen()">
+      <tz-search (added)="onAdded($event)" />
+
+      @if (movers().gainers.length || movers().losers.length) {
+        <div class="movers">
+          <div>
+            <h4>Top gainers</h4>
+            @for (m of movers().gainers; track m.symbol) {
+              <button type="button" (click)="select(m.symbol)"><span>{{ m.name }}</span><b class="up">+{{ m.pct | number: '1.2-2' }}%</b></button>
+            } @empty { <p>None up today</p> }
+          </div>
+          <div>
+            <h4>Top losers</h4>
+            @for (m of movers().losers; track m.symbol) {
+              <button type="button" (click)="select(m.symbol)"><span>{{ m.name }}</span><b class="down">{{ m.pct | number: '1.2-2' }}%</b></button>
+            } @empty { <p>None down today</p> }
+          </div>
+        </div>
+      }
+
+      <div class="wl-head">
+        <h3>Watchlist</h3>
+        <button type="button" class="link" (click)="editing.set(!editing())">{{ editing() ? 'Done' : 'Edit' }}</button>
+      </div>
+
+      @if (!svc.loaded()) {
+        @for (n of [1, 2, 3, 4, 5, 6]; track n) { <div class="skeleton"></div> }
+      }
+
+      @for (g of groups(); track g.name) {
+        <h5>{{ g.name }}</h5>
+        @for (t of g.items; track t.info.symbol) {
+          @let i = idxOf(t.info.symbol);
+          <div class="row" role="button" tabindex="0"
+            [class.active]="t.info.symbol === selected()" [class.over]="dragOver() === i && dragFrom() !== i" [class.dragging]="dragFrom() === i"
+            [attr.draggable]="editing()" (dragstart)="dragStart(i, $event)" (dragenter)="dragEnter(i, $event)"
+            (dragover)="$event.preventDefault()" (drop)="drop(i, $event)" (dragend)="dragFrom.set(null); dragOver.set(null)"
+            (click)="select(t.info.symbol)" (keydown.enter)="select(t.info.symbol)">
+            @if (editing()) {
+              <span class="grip" aria-hidden="true">⋮⋮</span>
+            }
+            <span class="nm">{{ t.info.name }}</span>
+            @if (editing()) {
+              <span class="edit">
+                <button type="button" aria-label="Move up" [disabled]="i === 0" (click)="move(i, -1, $event)">↑</button>
+                <button type="button" aria-label="Move down" [disabled]="i === svc.symbols().length - 1" (click)="move(i, 1, $event)">↓</button>
+                <button type="button" class="del" [attr.aria-label]="'Remove ' + t.info.name" (click)="remove(t.info.symbol, $event)">✕</button>
+              </span>
+            } @else if (t.quote; as q) {
+              <span class="px">{{ q.price | number: '1.2-2' }}</span>
+              <span class="chg" [class.up]="q.change >= 0" [class.down]="q.change < 0">
+                {{ q.change >= 0 ? '+' : '' }}{{ q.changePct | number: '1.2-2' }}%
+              </span>
+            } @else {
+              <span class="px muted">—</span>
+            }
+          </div>
+        }
+      }
+
+      @if (svc.loaded() && !svc.symbols().length) {
+        <p class="empty">Your watchlist is empty. Search a company above to add it.</p>
+      }
+    </aside>
+    @if (sidebarOpen()) { <div class="scrim" (click)="sidebarOpen.set(false)"></div> }
+
+    <section class="main">
+      @if (svc.loaded() && !svc.symbols().length) {
+        <div class="welcome">
+          <h2>Welcome 👋</h2>
+          <p>Use the search box to add NSE/BSE stocks (try "Reliance" or "Eternal").</p>
+        </div>
+      } @else {
+        <div class="head">
+          <div>
+            <h2>{{ currentName() }} <small>{{ selected() }}</small></h2>
+            @if (current(); as q) {
+              <div class="big" [class.up]="q.change >= 0" [class.down]="q.change < 0">
+                {{ q.price | number: '1.2-2' }}
+                <small>{{ q.change >= 0 ? '+' : '' }}{{ q.change | number: '1.2-2' }} ({{ q.changePct | number: '1.2-2' }}%)</small>
+              </div>
+              <div class="ohlc">
+                O {{ q.open | number: '1.2-2' }} · H {{ q.high | number: '1.2-2' }} · L {{ q.low | number: '1.2-2' }} ·
+                PC {{ q.prevClose | number: '1.2-2' }} · Last trade {{ asOf(q.time) }}
+                @if (dataNote()) {
+                  <span class="note" title="Data comes from Yahoo Finance (unofficial). Not for trading decisions.">· {{ dataNote() }}</span>
+                }
+              </div>
+              @if (q.high52 && q.low52 && q.high52 > q.low52) {
+                <div class="range52" title="52-week range">
+                  <span>{{ q.low52 | number: '1.0-2' }}</span>
+                  <div class="bar"><i [style.left.%]="((q.price - q.low52) / (q.high52 - q.low52)) * 100"></i></div>
+                  <span>{{ q.high52 | number: '1.0-2' }}</span>
+                  <em>52-week</em>
+                </div>
+              }
+            } @else {
+              <div class="big muted">—</div>
+            }
+          </div>
+          <div class="controls">
+            <div class="seg" role="group" aria-label="Range">
+              @for (r of ranges; track r) {
+                <button type="button" [class.active]="r === range()" (click)="range.set(r)">{{ r }}</button>
+              }
+            </div>
+            <div class="seg" role="group" aria-label="Chart type">
+              <button type="button" [class.active]="chartType() === 'candle'" (click)="chartType.set('candle')">Candles</button>
+              <button type="button" [class.active]="chartType() === 'line'" (click)="chartType.set('line')">Line</button>
+            </div>
+            <div class="seg" role="group" aria-label="Indicators">
+              <button type="button" [class.active]="ind().vol" (click)="toggleInd('vol')">Vol</button>
+              <button type="button" [class.active]="ind().sma" (click)="toggleInd('sma')" title="Simple moving average (20)">SMA</button>
+              <button type="button" [class.active]="ind().ema" (click)="toggleInd('ema')" title="Exponential moving average (50)">EMA</button>
+              <button type="button" [class.active]="ind().rsi" (click)="toggleInd('rsi')" title="Relative strength index (14)">RSI</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart" [class.tall]="ind().rsi">
+          <tz-chart [symbol]="selected()" [range]="range()" [type]="chartType()" [ind]="ind()" [theme]="theme()" />
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" [class.active]="tab() === 'alerts'" (click)="tab.set('alerts')">
+            Alerts @if (svc.alerts().length) { <span class="badge">{{ svc.alerts().length }}</span> }
+          </button>
+          <button type="button" role="tab" [class.active]="tab() === 'portfolio'" (click)="tab.set('portfolio')">
+            Portfolio @if (svc.holdings().length) { <span class="badge">{{ svc.holdings().length }}</span> }
+          </button>
+          <button type="button" role="tab" [class.active]="tab() === 'news'" (click)="tab.set('news')">News</button>
+        </div>
+
+        <div class="panel">
+          @switch (tab()) {
+            @case ('alerts') {
+              <form class="inline" (ngSubmit)="addAlert()">
+                <select name="dir" [(ngModel)]="alertDir" aria-label="Direction">
+                  <option value="above">Crosses above</option>
+                  <option value="below">Crosses below</option>
+                </select>
+                <input name="price" type="number" step="any" min="0" placeholder="Price" [(ngModel)]="alertPrice" aria-label="Alert price" />
+                <button type="button" class="ghost" (click)="useCurrentPrice()" title="Use current price">Now</button>
+                <button type="submit" class="primary" [disabled]="alertBusy()">Add alert for {{ currentName() }}</button>
+              </form>
+              <ul class="list">
+                @for (a of myAlerts(); track a.id) {
+                  <li [class.fired]="a.triggered_at" [class.dim]="a.symbol !== selected()">
+                    <span>{{ alertName(a.symbol) }} · {{ a.direction === 'above' ? '≥' : '≤' }} <b>{{ a.price | number: '1.2-2' }}</b></span>
+                    @if (a.triggered_at) { <em>triggered {{ a.triggered_at | date: 'short' }}</em> } @else { <em class="wait">watching</em> }
+                    <button type="button" class="x" aria-label="Delete alert" (click)="svc.removeAlert(a.id)">✕</button>
+                  </li>
+                } @empty { <li class="muted">No alerts yet. You'll get a notification when a price is crossed.</li> }
+              </ul>
+            }
+            @case ('portfolio') {
+              <form class="inline" (ngSubmit)="addHolding()">
+                <select name="hs" [(ngModel)]="holdSymbol" aria-label="Stock">
+                  @for (s of svc.symbols(); track s.symbol) { <option [value]="s.symbol">{{ s.name }}</option> }
+                </select>
+                <input name="qty" type="number" step="any" min="0" placeholder="Quantity" [(ngModel)]="holdQty" aria-label="Quantity" />
+                <input name="bp" type="number" step="any" min="0" placeholder="Buy price" [(ngModel)]="holdPrice" aria-label="Buy price" />
+                <button type="submit" class="primary" [disabled]="holdBusy()">Add holding</button>
+              </form>
+              @if (portfolio().rows.length) {
+                <div class="summary">
+                  <div><small>Invested</small><b>₹{{ portfolio().invested | number: '1.2-2' }}</b></div>
+                  <div><small>Current value</small><b>₹{{ portfolio().value | number: '1.2-2' }}</b></div>
+                  <div [class.up]="portfolio().pnl >= 0" [class.down]="portfolio().pnl < 0">
+                    <small>Total P&amp;L</small>
+                    <b>{{ portfolio().pnl >= 0 ? '+' : '' }}₹{{ portfolio().pnl | number: '1.2-2' }} ({{ portfolio().pct | number: '1.2-2' }}%)</b>
+                  </div>
+                </div>
+                @if (portfolio().partial) { <p class="muted small">Some prices are still loading; totals exclude them.</p> }
+                <div class="table">
+                  <div class="tr th"><span>Stock</span><span>Qty</span><span>Buy</span><span>LTP</span><span>P&amp;L</span><span></span></div>
+                  @for (r of portfolio().rows; track r.id) {
+                    <div class="tr">
+                      <span class="nm" (click)="select(r.symbol)">{{ r.name }}</span>
+                      <span>{{ r.qty | number: '1.0-4' }}</span>
+                      <span>{{ r.buyPrice | number: '1.2-2' }}</span>
+                      <span>{{ r.px != null ? (r.px | number: '1.2-2') : '—' }}</span>
+                      <span [class.up]="(r.pnl ?? 0) >= 0" [class.down]="(r.pnl ?? 0) < 0">
+                        @if (r.pnl != null) { {{ r.pnl >= 0 ? '+' : '' }}{{ r.pnl | number: '1.0-2' }} ({{ r.pct | number: '1.1-1' }}%) } @else { — }
+                      </span>
+                      <button type="button" class="x" aria-label="Delete holding" (click)="svc.removeHolding(r.id)">✕</button>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <p class="muted">Add what you bought to see live profit &amp; loss.</p>
+              }
+            }
+            @case ('news') {
+              @if (newsState() === 'loading') {
+                @for (n of [1, 2, 3]; track n) { <div class="skeleton tall"></div> }
+              } @else if (newsState() === 'error') {
+                <p class="muted">Couldn't load news. <button type="button" class="link" (click)="loadNews(selected(), true)">Retry</button></p>
+              } @else if (!news().length) {
+                <p class="muted">No recent news found for {{ currentName() }}.</p>
+              } @else {
+                <ul class="news">
+                  @for (n of news(); track n.link) {
+                    <li>
+                      <a [href]="n.link" target="_blank" rel="noopener noreferrer">{{ n.title }}</a>
+                      <small>{{ n.publisher }} · {{ ago(n.time) }}</small>
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          }
+        </div>
+      }
+    </section>
+  </main>
+  }
+}

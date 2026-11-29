@@ -1,0 +1,18 @@
+# Render Blueprint: one free Node web service. No Docker, no database.
+services:
+  - type: web
+    name: tradingzolo-nexus
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: AUTH_SECRET
+        generateValue: true   # random secret created by Render
+      - key: APP_USERS
+        sync: false           # you enter this in the Render dashboard: alice:StrongPass1,bob:StrongPass2

@@ -1,0 +1,13 @@
+{
+  "name": "tradingzolo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TradingZolo: live Indian market charts. One Node service serves the API, WebSocket and built UI.",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "build": "npm --prefix frontend ci --include=dev && npm --prefix frontend run build && npm --prefix backend ci --omit=dev",
+    "start": "node backend/src/index.js"
+  }
+}
