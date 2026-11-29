@@ -22,9 +22,83 @@ export function toQuote(q) {
   };
 }
 
+/**
+ * Quotes. Yahoo's `quote` endpoint needs a cookie+crumb that Yahoo refuses (HTTP 429) for most cloud IPs such as
+ * Render's, while `chart` keeps working. So: use `quote` only while it works, and when it fails back off from it
+ * for a while and build every quote from `chart` data instead (price, day range, volume, 52-week range from meta;
+ * previous close and open from the last two daily candles).
+ */
+let quoteBlockedUntil = 0;
+const QUOTE_BACKOFF_MS = 10 * 60_000;
+
 export async function fetchQuotes(symbols) {
-  const res = await yf.quote(symbols, {}, { validateResult: false });
-  return res.map(toQuote);
+  if (Date.now() >= quoteBlockedUntil) {
+    try {
+      const res = await yf.quote(symbols, {}, { validateResult: false });
+      if (res.length) return res.map(toQuote);
+    } catch (e) {
+      quoteBlockedUntil = Date.now() + QUOTE_BACKOFF_MS;
+      console.error(`[quotes] yahoo quote() failed (${e.message}); using chart data for ${QUOTE_BACKOFF_MS / 60000} min`);
+    }
+  }
+  const out = await Promise.allSettled(symbols.map(quoteFromChart));
+  const ok = out.filter((r) => r.status === 'fulfilled' && r.value).map((r) => r.value);
+  if (!ok.length) {
+    const why = out.find((r) => r.status === 'rejected')?.reason?.message ?? 'no data';
+    throw new Error(`quotes unavailable (${why})`);
+  }
+  return ok;
+}
+
+const chartQuoteCache = new Map(); // symbol -> { q, at }
+const CHART_QUOTE_TTL_MS = 12_000; // keeps Yahoo traffic low (<1 req/s for 10 symbols)
+const CHART_QUOTE_STALE_MS = 10 * 60_000; // if Yahoo hiccups, serve the last good value this long
+
+async function quoteFromChart(symbol) {
+  const hit = chartQuoteCache.get(symbol);
+  if (hit && Date.now() - hit.at < CHART_QUOTE_TTL_MS) return hit.q;
+  try {
+    const q = await buildChartQuote(symbol);
+    if (q) chartQuoteCache.set(symbol, { q, at: Date.now() });
+    return q;
+  } catch (e) {
+    if (hit && Date.now() - hit.at < CHART_QUOTE_STALE_MS) return hit.q;
+    throw e;
+  }
+}
+
+async function buildChartQuote(symbol) {
+  const c = await yf.chart(symbol, { period1: new Date(Date.now() - 12 * 864e5), interval: '1d' }, { validateResult: false });
+  const m = c.meta ?? {};
+  const days = (c.quotes ?? []).filter((x) => x.close != null);
+  const last = days.at(-1);
+  const price = m.regularMarketPrice ?? last?.close;
+  if (price == null) return null;
+  // Is the last daily candle the session of the latest trade? (Before the first trade of a new day it is still yesterday's.)
+  const tradeSec = m.regularMarketTime ? new Date(m.regularMarketTime).getTime() / 1000 : null;
+  const lastIsLatestSession = !last || tradeSec == null || istDay(new Date(last.date).getTime() / 1000) === istDay(tradeSec);
+  const prev = lastIsLatestSession ? (days.length > 1 ? days.at(-2) : null) : last;
+  const prevClose = prev?.close ?? m.chartPreviousClose ?? price;
+  const change = price - prevClose;
+  const reg = m.currentTradingPeriod?.regular;
+  const t = m.regularMarketTime ? new Date(m.regularMarketTime).getTime() : Date.now();
+  const open = reg && Date.now() >= new Date(reg.start).getTime() && Date.now() <= new Date(reg.end).getTime();
+  return {
+    symbol: m.symbol ?? symbol,
+    price,
+    change,
+    changePct: prevClose ? (change / prevClose) * 100 : 0,
+    open: lastIsLatestSession ? (last?.open ?? price) : price,
+    high: m.regularMarketDayHigh ?? (lastIsLatestSession ? last?.high : null) ?? price,
+    low: m.regularMarketDayLow ?? (lastIsLatestSession ? last?.low : null) ?? price,
+    prevClose,
+    volume: m.regularMarketVolume ?? (lastIsLatestSession ? last?.volume : 0) ?? 0,
+    marketState: open ? 'REGULAR' : 'CLOSED',
+    delayMin: 0,
+    high52: m.fiftyTwoWeekHigh,
+    low52: m.fiftyTwoWeekLow,
+    time: t,
+  };
 }
 
 const IST_MS = 19_800_000;
@@ -97,9 +171,17 @@ export function searchSymbols(query) {
 /** Verify a symbol really exists upstream and return trusted name/kind (never trust the client). */
 export async function resolveSymbol(symbol) {
   if (!SYMBOL_RE.test(symbol)) return null;
-  const [q] = await yf.quote([symbol], {}, { validateResult: false });
-  if (!q || q.regularMarketPrice == null) return null;
-  return { symbol: q.symbol, name: q.shortName ?? q.longName ?? q.symbol, kind: kindOf(q), quote: toQuote(q) };
+  try {
+    const [q] = await yf.quote([symbol], {}, { validateResult: false });
+    if (q && q.regularMarketPrice != null) {
+      return { symbol: q.symbol, name: q.shortName ?? q.longName ?? q.symbol, kind: kindOf(q), quote: toQuote(q) };
+    }
+  } catch { /* quote() is blocked on some cloud IPs; fall through to chart data */ }
+  const quote = await quoteFromChart(symbol).catch(() => null);
+  if (!quote) return null;
+  const c = await yf.chart(symbol, { period1: new Date(Date.now() - 5 * 864e5), interval: '1d' }, { validateResult: false });
+  const m = c.meta ?? {};
+  return { symbol: quote.symbol, name: m.shortName ?? m.longName ?? symbol, kind: m.instrumentType === 'INDEX' ? 'index' : 'stock', quote };
 }
 
 const decodeXml = (t) =>
