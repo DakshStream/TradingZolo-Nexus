@@ -147,3 +147,36 @@ form.inline { display: flex; gap: 8px; flex-wrap: wrap;
 .simple .sumpanel { margin-top: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); max-width: 660px; }
 .simple .chart-help { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); b { color: var(--text); } }
 @media (max-width: 900px) { .viewsw { order: 0; } }
+
+/* ---- Simple view on phones / small tablets ---- */
+@media (max-width: 900px) {
+  .simple { grid-template-columns: minmax(0, 1fr); }            /* stop wide content from stretching the page sideways */
+  .simple .main { padding: 10px 12px 28px; gap: 10px; }
+  .simple .head { gap: 10px; }
+  .simple .head > div:first-child { width: 100%; min-width: 0; }
+  .simple .head h2 { font-size: 17px; }
+  .simple .rangebox { width: 100%; align-items: stretch; }
+  .simple .rangebox .seg { width: 100%; }
+  .simple .rangebox .seg button { flex: 1; padding: 9px 0; font-size: 13.5px; }   /* big, even touch targets */
+  .simple .cap.right { text-align: left; margin-top: 4px; }
+  .simple .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; gap: 10px 12px; }
+  .simple .facts dd { font-size: 14px; overflow-wrap: anywhere; }
+  .simple .sumpanel { max-width: none; padding: 10px; }
+  .simple .sumtoggle { padding: 10px 0; font-size: 14px; }       /* easy to tap */
+  .simple .chart { height: 340px; min-height: 280px; }
+  .simple .chart-help { font-size: 12px; }
+  .simple .simple-alerts form.inline { flex-wrap: wrap; }
+  .simple .simple-alerts form.inline select, .simple .simple-alerts form.inline input { flex: 1 1 140px; }
+  .simple .simple-alerts form.inline .primary { flex: 1 1 100%; padding: 10px; }
+  .simple .list > li, .simple .list li { flex-wrap: wrap; }
+  .simple .row { min-height: 46px; }                              /* comfortable tap height in the drawer */
+}
+
+@media (max-width: 480px) {
+  .simple .head .big { font-size: 24px; }
+  .simple .head .big small { display: block; margin: 2px 0 0; }   /* "-4.75 (-0.55%)" drops under the price */
+  .simple .facts dt { font-size: 10.5px; }
+  .simple aside h3 .hint { display: block; margin: 2px 0 0; }
+  .simple .list-cols { padding: 4px 8px; }
+  .simple .chart { height: 300px; }
+}
