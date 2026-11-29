@@ -73,6 +73,20 @@ export class App {
   protected readonly summaryState = signal<'idle' | 'loading' | 'error'>('idle');
   protected readonly summary = signal<RangeSummary | null>(null);
 
+  private readonly dp = new DatePipe('en-US');
+
+  /** "Session: Fri 27 Nov, 9:15 AM → 3:30 PM IST" (one day) or "Session: Fri 27 Nov, 9:15 AM → Fri 10 Dec, 3:30 PM IST". */
+  protected sessionLabel(s: RangeSummary): string {
+    const day = (ms: number) => this.dp.transform(ms, 'EEE d MMM', '+0530') ?? '';
+    const start = s.firstTime * 1000;
+    // weekly candles are stamped with the week's first day, so use the latest trade time for the end
+    const q = this.current();
+    const end = s.unit === 'week' && q ? Math.max(q.time, s.lastTime * 1000) : s.lastTime * 1000;
+    return day(start) === day(end)
+      ? `Session: ${day(start)}, 9:15 AM → 3:30 PM IST`
+      : `Session: ${day(start)}, 9:15 AM → ${day(end)}, 3:30 PM IST`;
+  }
+
   /** Plain-language meaning of each range button (Simple view only). */
   protected readonly rangeInfo: Record<Range, { tip: string; candle: string }> = {
     '1D': { tip: 'Today', candle: '5 minutes' },

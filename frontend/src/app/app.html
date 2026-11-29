@@ -114,8 +114,7 @@
                   <div class="cap">Could not load the summary. Try again.</div>
                 } @else if (summary(); as s) {
                   <div class="cap">
-                    {{ s.firstTime * 1000 | date: 'd MMM y':'+0530' }} → {{ s.lastTime * 1000 | date: 'd MMM y':'+0530' }}
-                    · the chart's whole period, not just the latest session
+                    {{ sessionLabel(s) }}
                   </div>
                   <dl class="facts">
                     <div title="Price of the first trade in this period"><dt>Open</dt><dd>{{ s.open | number: '1.2-2' }}</dd><span>start of period</span></div>
